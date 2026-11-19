@@ -811,6 +811,12 @@ def _tr_collect(session):
     return normal, orders
 
 
+def _tr_tailor_name(r) -> str:
+    """Tailor name for reminder reports (raw_json 'tailor_name'); '-' if blank."""
+    v = _raw_field(r.raw_json, "tailor_name")
+    return str(v).strip() if v is not None and str(v).strip() and str(v).strip().lower() != "nan" else "-"
+
+
 def _tr_delay_str(delay) -> str:
     if delay is None:
         return "not yet due"
@@ -836,7 +842,7 @@ def _tr_build_xlsx(normal, orders, dept="TAILOR") -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Sheet1"
-    headers = ["Department", "Slip No.", "Priority", "Item Type", "Date / Time", "Delay", "Order No."]
+    headers = ["Department", "Slip No.", "Priority", "Item Type", "Date / Time", "Delay", "Tailor Name", "Order No."]
     head_font = Font(name="Calibri", size=16, bold=True, color="FFFFFFFF")
     head_fill = PatternFill("solid", fgColor="FF1F4E78")
     thin = Side(style="thin")
@@ -850,7 +856,7 @@ def _tr_build_xlsx(normal, orders, dept="TAILOR") -> bytes:
     def add(dept, r, deadline, delay, order_no):
         ws.append([
             dept, r.slip_no, r.slip_type, r.item_name,
-            deadline.strftime("%d-%b %H:%M"), _tr_delay_str(delay), order_no,
+            deadline.strftime("%d-%b %H:%M"), _tr_delay_str(delay), _tr_tailor_name(r), order_no,
         ])
         for c in ws[ws.max_row]:
             c.font, c.border = body_font, border
@@ -859,7 +865,7 @@ def _tr_build_xlsx(normal, orders, dept="TAILOR") -> bytes:
         add(dept, r, deadline, delay, None)
     for r, deadline, delay in orders:
         add(f"{dept} (ORDER)", r, deadline, delay, _tr_order_no(r.order_ocs))
-    for col, w in zip("ABCDEFG", (22, 12, 12, 24, 20, 18, 14)):
+    for col, w in zip("ABCDEFGH", (22, 12, 12, 24, 20, 18, 22, 14)):
         ws.column_dimensions[col].width = w
     buf = io.BytesIO()
     wb.save(buf)
@@ -886,7 +892,7 @@ async def cmd_tailor_reminder(update: Update, context: ContextTypes.DEFAULT_TYPE
         for r, deadline, delay in normal:
             lines.append(
                 f"Slip {r.slip_no} ({r.slip_type}) — {r.item_name} — "
-                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)}"
+                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)} — Tailor: {_tr_tailor_name(r)}"
             )
         if normal:
             for chunk in render_full_list("⏰ TAILOR REMINDER — PENDING", lines, total_count=len(normal)):
@@ -895,7 +901,7 @@ async def cmd_tailor_reminder(update: Update, context: ContextTypes.DEFAULT_TYPE
         if orders:
             olines = [
                 f"Order {_tr_order_no(r.order_ocs)} — Slip {r.slip_no} ({r.slip_type}) — {r.item_name} — "
-                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)}"
+                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)} — Tailor: {_tr_tailor_name(r)}"
                 for r, deadline, delay in orders
             ]
             for chunk in render_full_list("📋 TAILOR REMINDER — ORDER PIECES", olines, total_count=len(orders)):
@@ -969,7 +975,7 @@ async def cmd_finishing_reminder(update: Update, context: ContextTypes.DEFAULT_T
         if normal:
             lines = [
                 f"Slip {r.slip_no} ({r.slip_type}) — {r.item_name} — "
-                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)}"
+                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)} — Tailor: {_tr_tailor_name(r)}"
                 for r, deadline, delay in normal
             ]
             for chunk in render_full_list("⏰ FINISHING REMINDER — PENDING", lines, total_count=len(normal)):
@@ -978,7 +984,7 @@ async def cmd_finishing_reminder(update: Update, context: ContextTypes.DEFAULT_T
         if orders:
             olines = [
                 f"Order {_tr_order_no(r.order_ocs)} — Slip {r.slip_no} ({r.slip_type}) — {r.item_name} — "
-                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)}"
+                f"{deadline.strftime('%d-%b %H:%M')} — {_tr_delay_str(delay)} — Tailor: {_tr_tailor_name(r)}"
                 for r, deadline, delay in orders
             ]
             for chunk in render_full_list("📋 FINISHING REMINDER — ORDER PIECES", olines, total_count=len(orders)):
